@@ -144,7 +144,8 @@ public class IndexParams implements AutoCloseable {
      * @param metricType  distance metric
      * @param maxDegree   graph connectivity (max degree of the Vamana graph)
      * @param listSize    build-time list size (candidate list during construction)
-     * @param pqChunkNum  PQ chunk count (0 disables PQ)
+     * @param pqChunkNum  PQ chunk count; 0 lets the builder derive the count
+     *                    from the vector dimension rather than disabling PQ
      */
     public static IndexParams createDiskAnn(MetricType metricType, int maxDegree,
                                             int listSize, int pqChunkNum) {
@@ -171,7 +172,8 @@ public class IndexParams implements AutoCloseable {
      *
      * @param metricType   distance metric
      * @param nlist        number of cluster centers
-     * @param totalBits    total bits for RaBitQ quantization
+     * @param totalBits    total bits for RaBitQ quantization, 1-9; 0 selects
+     *                     the engine default of 7
      * @param sampleCount  sample count for training; 0 means use all vectors
      */
     public static IndexParams createIvfRabitq(MetricType metricType, int nlist,
@@ -214,8 +216,16 @@ public class IndexParams implements AutoCloseable {
     /**
      * Create an FTS (full-text search) index parameter set.
      *
-     * @param tokenizerName tokenizer name, e.g. "standard"
-     * @param filters       filter chain, e.g. {@code new String[]{"lowercase"}}
+     * @param tokenizerName tokenizer name: "standard", "ngram", "jieba" or
+     *                      "whitespace"
+     * @param filters       filter chain, drawn from "code", "lowercase",
+     *                      "ascii_folding" and "stemmer". "code", added in zvec
+     *                      v0.9.0, emits whole identifiers such as
+     *                      {@code getHTTP_response} alongside their camelCase,
+     *                      acronym and snake_case subwords, and must precede
+     *                      "lowercase" because that is where the case boundaries
+     *                      are. A field using it rejects phrase expressions in
+     *                      {@link FtsPayload#setQueryString(String)}
      * @param extraParams   optional extra params JSON (may be null)
      */
     public static IndexParams createFTS(String tokenizerName, String[] filters, String extraParams) {

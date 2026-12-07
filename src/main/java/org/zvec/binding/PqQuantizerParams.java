@@ -25,8 +25,8 @@ import java.util.Objects;
  *   <li>{@code numChunk} is not positive, exceeds the vector dimension, or —
  *       with 4 bits — does not divide it exactly;</li>
  *   <li>{@code fastScan} is set with 8 bits, FastScan being PQ4-only;</li>
- *   <li>{@code enableRotate} is set while {@code opqIter} or {@code opqPqIter}
- *       is zero.</li>
+ *   <li>{@code opqIter} or {@code opqPqIter} is zero, whether or not
+ *       {@code enableRotate} is set.</li>
  * </ul>
  */
 public class PqQuantizerParams {
@@ -51,8 +51,9 @@ public class PqQuantizerParams {
      * @param enableRotate learn a rotation matrix (OPQ) instead of quantizing
      *                     the raw vectors
      * @param fastScan     pack code words for SIMD scanning; requires 4 bits
-     * @param opqIter      outer OPQ training iterations
-     * @param opqPqIter    inner PQ training iterations per OPQ pass
+     * @param opqIter      outer OPQ training iterations; must be positive
+     * @param opqPqIter    inner PQ training iterations per OPQ pass; must be
+     *                     positive
      */
     public PqQuantizerParams(int numChunk, int numBits, boolean enableRotate,
                              boolean fastScan, int opqIter, int opqPqIter) {
@@ -84,7 +85,8 @@ public class PqQuantizerParams {
     /**
      * Learn a rotation matrix before quantizing (OPQ), which usually lowers the
      * quantization error at the cost of a longer build. Both iteration counts
-     * must stay positive.
+     * must stay positive — as they must on every PQ configuration, not only a
+     * rotated one.
      */
     public PqQuantizerParams withRotation(int opqIter, int opqPqIter) {
         this.enableRotate = true;
