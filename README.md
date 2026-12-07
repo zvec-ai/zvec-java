@@ -35,14 +35,14 @@ configuration.
 <dependency>
     <groupId>org.zvec</groupId>
     <artifactId>zvec-java</artifactId>
-    <version>0.8.1</version>
+    <version>0.9.0</version>
 </dependency>
 ```
 
 **Gradle**
 
 ```groovy
-implementation 'org.zvec:zvec-java:0.8.1'
+implementation 'org.zvec:zvec-java:0.9.0'
 ```
 
 `org.bytedeco:javacpp` comes in transitively, so you do not need to declare it.
@@ -54,8 +54,9 @@ The public API lives in the `org.zvec.binding` package: `Zvec`, `Collection`,
 
 ### Picking an artifact
 
-The version tracks the bundled zvec native version: `0.8.1` ships zvec
-v0.8.1, `0.8.0` ships zvec v0.8.0-beta2, `0.7.0` ships zvec v0.7.0.
+The version tracks the bundled zvec native version: `0.9.0` ships zvec
+v0.9.0, `0.8.1` ships zvec v0.8.1, `0.8.0` ships zvec v0.8.0-beta2, `0.7.0`
+ships zvec v0.7.0.
 
 | Artifact | Contents | Pick it when |
 |----------|----------|--------------|
@@ -74,13 +75,13 @@ Single-platform classifiers:
 <dependency>
     <groupId>org.zvec</groupId>
     <artifactId>zvec-java</artifactId>
-    <version>0.8.1</version>
+    <version>0.9.0</version>
     <classifier>linux-x86_64</classifier>
 </dependency>
 ```
 
 ```groovy
-implementation 'org.zvec:zvec-java:0.8.1:linux-x86_64'
+implementation 'org.zvec:zvec-java:0.9.0:linux-x86_64'
 ```
 
 Supported platforms: macOS ARM64 and macOS Intel (x86_64), Linux x86_64, Linux
@@ -91,7 +92,7 @@ carry an 11.0 deployment target as of 0.8.0, so macOS 11 (Big Sur) and later are
 covered; **the published 0.7.0 macOS libraries were built without one and
 therefore load only on macOS 15 or newer.**
 
-One platform ships a reduced index set: zvec v0.8.1 compiles DiskAnn for every
+One platform ships a reduced index set: zvec v0.9.0 compiles DiskAnn for every
 architecture listed under [Features](#features), but its IVF-RaBitQ arm64 kernels
 do not cover Windows, so Windows ARM64 reports `NotSupported` for IVF-RaBitQ.
 Everything else, including the jieba full-text tokenizer, is available on all six.
@@ -124,16 +125,20 @@ straight to [Code Examples](#code-examples).
 
 The Zvec core is included as a **git submodule** at `./zvec`:
 
-> **Version requirement**: the submodule is pinned to **zvec v0.8.1**
-> (`30d662d`). Relative to v0.8.0-beta2 the C API is purely additive: it adds
-> grouped vector search (`zvec_collection_group_by_query`,
-> `zvec_group_result_t`, `zvec_group_results_free`) and IVF product
-> quantization (`zvec_index_params_set_quantizer_pq`,
-> `zvec_index_params_get_quantizer_pq`, `zvec_pq_quantizer_params_t`,
-> `ZVEC_QUANTIZE_TYPE_PQ`); the bindings expose both. Nothing was removed, so
-> everything v0.7.0 and v0.8.0 added (DiskANN / IVF-RaBitQ index and query
-> parameters, the collection document iterator, I/O backend introspection,
-> jieba FTS on the embedded dictionary) is still exposed.
+> **Version requirement**: the submodule is pinned to **zvec v0.9.0**
+> (`af85220`). Relative to v0.8.1 the C API surface is unchanged — the same 380
+> functions, 69 macros and 40 types, nothing added, removed or altered in
+> signature — but the release corrected the defaults and constraints those
+> functions document, and the bindings follow: HNSW search `ef` defaults to 300
+> rather than the 40 the old header claimed, a DiskANN `pq_chunk_num` of 0
+> selects the chunk count automatically instead of disabling product
+> quantization, IVF-RaBitQ `total_bits` is 1-9 with 0 selecting the default,
+> PQ rejects a zero `opqIter` / `opqPqIter` whether or not OPQ rotation is on,
+> and the FTS filter chain gained a `code` filter for source identifiers.
+> Nothing was removed, so everything v0.7.0 through v0.8.1 added (DiskANN /
+> IVF-RaBitQ index and query parameters, the collection document iterator, I/O
+> backend introspection, jieba FTS on the embedded dictionary, grouped vector
+> search and IVF product quantization) is still exposed.
 
 ```bash
 git clone https://github.com/zvec-ai/zvec-java.git
@@ -189,7 +194,7 @@ The packaged fat JAR **already embeds the native library for the current platfor
 
 ```bash
 mvn package -DskipTests
-java -jar target/zvec-java-0.8.1-with-dependencies.jar
+java -jar target/zvec-java-0.9.0-with-dependencies.jar
 ```
 
 ### Smoke-test a built artifact
@@ -201,12 +206,12 @@ jieba full-text search and a grouped vector search. It needs a JDK and nothing
 else — no Docker, no Maven, no zvec checkout.
 
 ```bash
-scripts/smoke-test.sh --jar target/zvec-java-0.8.1.jar
+scripts/smoke-test.sh --jar target/zvec-java-0.9.0.jar
 
 # Or resolve the JAR out of a Maven-layout directory, e.g. a Central Portal
 # deployment bundle downloaded before publishing it
-scripts/smoke-test.sh --repo /tmp/central-staging --version 0.8.1
-scripts/smoke-test.sh --repo /tmp/central-staging --version 0.8.1 --classifier linux-arm64
+scripts/smoke-test.sh --repo /tmp/central-staging --version 0.9.0
+scripts/smoke-test.sh --repo /tmp/central-staging --version 0.9.0 --classifier linux-arm64
 ```
 
 To prove the shipped `.so` files really load on an older distro, run it on a

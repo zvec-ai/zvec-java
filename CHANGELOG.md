@@ -5,6 +5,84 @@ Notable changes to zvec-java are recorded here. The format follows
 tracks the bundled zvec native version: `0.7.0` ships the libraries built from
 zvec `v0.7.0`. A binding-only fix bumps the third segment.
 
+## [0.9.0]
+
+Cut from the zvec `v0.9.0` C API (`af85220`) and published to Maven Central as
+`org.zvec:zvec-java:0.9.0`. Artifact version and bundled natives carry the same
+string.
+
+The C API surface did not move: `src/include/zvec/c_api.h` still declares 380
+functions, 69 macros and 40 types, and every hunk between `30d662d` and
+`af85220` is a documentation comment. What changed is the *contract* those
+comments state, so this release is a round of corrections rather than new
+bindings — with one exception, `NOTICE`.
+
+### Added
+
+- `SearchIntegrationTest.testFtsCodeTokenFilter`, covering the `code` FTS token
+  filter that zvec v0.9.0 added (#940). `IndexParams.createFTS` passes filter
+  names straight through, so nothing needed rebinding, but a new user-visible
+  capability with no test here would regress silently. The test indexes three
+  documents under `standard` + `[code, lowercase]` and asserts the properties
+  `CodeTokenFilter` documents: `http` reaches the document holding
+  `getHTTP_response` through the acronym subword, `gethttpresponse` still
+  reaches it as the whole identifier with its connector stripped, `snake`
+  reaches the `snake_case` document, and an ordinary prose token survives the
+  filter untouched. The filter must be listed before `lowercase`, which is where
+  the case boundaries are; `createFTS`'s javadoc now says so, along with the
+  restriction `CodeTokenFilter` carries — a field using it rejects phrase
+  expressions in `FtsPayload.setQueryString`.
+
+### Changed
+
+- The `zvec` submodule moved from `v0.8.1` (`30d662d`) to `v0.9.0` (`af85220`).
+  No `DISKANN_*` / `RABITQ_*` gate line moved, so the per-platform index
+  availability the READMEs document and `TestSupport.isDiskAnnSupported()`
+  mirrors is unchanged: DiskAnn on all six shipped platforms, IVF-RaBitQ on all
+  of them except Windows ARM64.
+- `IndexParams.createDiskAnn` documents `pqChunkNum` as it now behaves. The C
+  header used to say `0 disables PQ`; v0.9.0 says `0 selects the count
+  automatically`, which is what `DiskAnnBuilder::calculate_pq_chunk_num` has
+  always done — it derives the count from the vector dimension. A caller who
+  passed 0 to turn product quantization off was in fact getting a quantized
+  index.
+- `IndexParams.createIvfRabitq` documents `totalBits` as 1-9 with 0 selecting
+  the engine default, which `IvfRabitqBuilder` resolves to
+  `kDefaultRabitqTotalBits` = 7.
+- `PqQuantizerParams` documents the OPQ iteration counts as unconditionally
+  positive. #885 moved PQ validation out of `FieldSchema::validate` and into
+  `QuantizerParam::validate`, which now rejects `opqIter == 0` and
+  `opqPqIter == 0` whether or not `enableRotate` is set; the javadoc had tied
+  the constraint to rotation. Its other bullets already matched the code, so the
+  divisibility rule stays where v0.9.0's header puts it — PQ4 requires the
+  dimension to be divisible by `numChunk`, and FastScan requires PQ4.
+- `Zvec.getVersion()` returns `v0.9.0` and `getVersionMajor/Minor/Patch()`
+  return 0.9.0, resolved the same way as before: `git describe` on the
+  submodule locally, `-DOVERRIDE_GIT_DESCRIBE` from our own tag in both release
+  workflows, because CI checks the submodule out detached and without tags.
+
+### Fixed
+
+- `new HnswQueryParams()` passes `ef` = 300 instead of 40. The engine default
+  `kDefaultHnswEfSearch` has been 300 since before v0.8.1; the C header claimed
+  `(default: 40)` and the no-argument constructor copied the claim, so every
+  caller who relied on it searched a narrower frontier than the engine would
+  have chosen — lower recall, and a different result set from the same query on
+  any other zvec binding. v0.9.0 corrected the header (#885) and
+  `ApiCoverageTest.testQueryParamDefaultsMatchTheCApi` now pins 300. The other
+  defaults that test pins were checked against the same constants and were
+  already right: `nprobe` = 10 for IVF and IVF-RaBitQ, `efSearch` = 200 for
+  Vamana, `listSize` = 300 for DiskAnn, `scaleFactor` = 10.0 for IVF and Flat.
+  `ef` = 0 is *not* a way to ask for the default: `HNSWIndex` rejects
+  `ef_search <= 0` outright, and the accepted range is 1-2048. This is a
+  behaviour change for anyone who depended on the 40 — pass it explicitly to
+  keep the old search.
+- `NOTICE` reproduces `zvec/NOTICE` at `af85220`, which gained an Apache Arrow
+  block for the LIKE pattern classification in
+  `src/db/sqlengine/row_interpreter/like.cc`, derived from Apache Arrow 21.0.0.
+  `publish-jar.yml` fails when any line of the upstream file is missing from
+  ours, so this had to move before the JAR pipeline would run.
+
 ## [0.8.1]
 
 Cut from the zvec `v0.8.1` C API (`30d662d`) and published to Maven Central as
@@ -314,6 +392,7 @@ First release, cut from the zvec v0.7.0 C API and published to Maven Central as
   hand-written sources, and every job declares an explicit `timeout-minutes`.
 - Third-party actions are pinned by commit SHA.
 
+[0.9.0]: https://github.com/zvec-ai/zvec-java/releases/tag/v0.9.0
 [0.8.1]: https://github.com/zvec-ai/zvec-java/releases/tag/v0.8.1
 [0.8.0]: https://github.com/zvec-ai/zvec-java/releases/tag/v0.8.0
 [0.7.0]: https://github.com/zvec-ai/zvec-java/releases/tag/v0.7.0

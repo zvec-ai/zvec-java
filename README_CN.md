@@ -32,14 +32,14 @@
 <dependency>
     <groupId>org.zvec</groupId>
     <artifactId>zvec-java</artifactId>
-    <version>0.8.1</version>
+    <version>0.9.0</version>
 </dependency>
 ```
 
 **Gradle**
 
 ```groovy
-implementation 'org.zvec:zvec-java:0.8.1'
+implementation 'org.zvec:zvec-java:0.9.0'
 ```
 
 `org.bytedeco:javacpp` 会作为传递依赖自动引入,无需自己声明。运行环境要求 Java 8 及以上。
@@ -48,7 +48,7 @@ implementation 'org.zvec:zvec-java:0.8.1'
 
 ### 选择哪个产物
 
-版本号跟随内置的 zvec 原生库版本:`0.8.1` 对应 zvec v0.8.1,`0.8.0` 对应 zvec v0.8.0-beta2,`0.7.0` 对应 zvec v0.7.0。
+版本号跟随内置的 zvec 原生库版本:`0.9.0` 对应 zvec v0.9.0,`0.8.1` 对应 zvec v0.8.1,`0.8.0` 对应 zvec v0.8.0-beta2,`0.7.0` 对应 zvec v0.7.0。
 
 | 产物 | 内容 | 适用场景 |
 |------|------|----------|
@@ -67,18 +67,18 @@ implementation 'org.zvec:zvec-java:0.8.1'
 <dependency>
     <groupId>org.zvec</groupId>
     <artifactId>zvec-java</artifactId>
-    <version>0.8.1</version>
+    <version>0.9.0</version>
     <classifier>linux-x86_64</classifier>
 </dependency>
 ```
 
 ```groovy
-implementation 'org.zvec:zvec-java:0.8.1:linux-x86_64'
+implementation 'org.zvec:zvec-java:0.9.0:linux-x86_64'
 ```
 
 受支持平台:macOS ARM64、macOS Intel(x86_64)、Linux x86_64、Linux ARM64、Windows x86_64、Windows ARM64。Linux 原生库在 `manylinux_2_28` 镜像中构建,要求 glibc 2.27 及以上,因此 Ubuntu 18.04+、Debian 10+、RHEL/CentOS 8+、Fedora 28+ 均可使用。两个 macOS 原生库从 0.8.0 起都以 11.0 为部署目标,即 macOS 11(Big Sur)及以上均可使用;**已发布的 0.7.0 macOS 原生库构建时没有指定部署目标,因此只能在 macOS 15 及以上加载。**
 
-只有一个平台的索引集合是裁剪过的:zvec v0.8.1 已为[特性](#特性)中列出的全部架构编译 DiskAnn,但其 IVF-RaBitQ 的 arm64 kernel 不覆盖 Windows,因此 Windows ARM64 上的 IVF-RaBitQ 返回 `NotSupported`。其余能力(包括 jieba 全文分词)在全部六个平台上都可用。
+只有一个平台的索引集合是裁剪过的:zvec v0.9.0 已为[特性](#特性)中列出的全部架构编译 DiskAnn,但其 IVF-RaBitQ 的 arm64 kernel 不覆盖 Windows,因此 Windows ARM64 上的 IVF-RaBitQ 返回 `NotSupported`。其余能力(包括 jieba 全文分词)在全部六个平台上都可用。
 
 在 Windows on ARM 上,以模拟方式运行的 x86_64 JVM 会向 JavaCPP 报告 `windows-x86_64`,因此会选中那个 classifier,同样可用;`windows-arm64` classifier 面向原生 ARM64 JVM。
 
@@ -101,13 +101,15 @@ implementation 'org.zvec:zvec-java:0.8.1:linux-x86_64'
 
 Zvec 核心以 **git submodule** 形式引入到 `./zvec`:
 
-> **版本要求**:子模块当前指向 **zvec v0.8.1**(`30d662d`)。相对 v0.8.0-beta2,C API
-> 是纯增量的:新增分组向量检索(`zvec_collection_group_by_query`、
-> `zvec_group_result_t`、`zvec_group_results_free`)与 IVF 乘积量化
-> (`zvec_index_params_set_quantizer_pq`、`zvec_index_params_get_quantizer_pq`、
-> `zvec_pq_quantizer_params_t`、`ZVEC_QUANTIZE_TYPE_PQ`),绑定层都已跟进。没有任何删除,
-> 因此 v0.7.0 与 v0.8.0 引入的能力(DiskANN / IVF-RaBitQ 索引与查询参数、集合文档迭代器、
-> I/O 后端自省、内嵌词表上的 jieba 全文检索)依然全部暴露。
+> **版本要求**:子模块当前指向 **zvec v0.9.0**(`af85220`)。相对 v0.8.1,C API 表面
+> 没有变化 —— 同样是 380 个函数、69 个宏和 40 个类型,没有新增、删除或签名改动 —— 但本次
+> 发布修正了这些函数所附带的默认值与约束说明,绑定层已跟进:HNSW 检索的 `ef` 默认值为 300,
+> 而不是旧头文件所写的 40;DiskANN 的 `pq_chunk_num` 取 0 时会自动推导 chunk 数量,而不是
+> 关闭乘积量化;IVF-RaBitQ 的 `total_bits` 取值为 1-9,0 表示使用默认值;无论是否开启 OPQ
+> 旋转,PQ 都不再接受为 0 的 `opqIter` / `opqPqIter`;FTS 过滤器链新增了面向源码标识符的
+> `code`。没有任何删除,因此 v0.7.0 至 v0.8.1 引入的能力(DiskANN / IVF-RaBitQ 索引与查询
+> 参数、集合文档迭代器、I/O 后端自省、内嵌词表上的 jieba 全文检索、分组向量检索与 IVF
+> 乘积量化)依然全部暴露。
 
 ```bash
 git clone https://github.com/zvec-ai/zvec-java.git
@@ -162,7 +164,7 @@ mvn test -Dzvec.home=/path/to/zvec
 
 ```bash
 mvn package -DskipTests
-java -jar target/zvec-java-0.8.1-with-dependencies.jar
+java -jar target/zvec-java-0.9.0-with-dependencies.jar
 ```
 
 ### 对构建产物做冒烟测试
@@ -173,12 +175,12 @@ JavaCPP 从 JAR 中解压出当前平台的原生库,然后真实地创建一个
 Maven、也不需要 zvec 源码。
 
 ```bash
-scripts/smoke-test.sh --jar target/zvec-java-0.8.1.jar
+scripts/smoke-test.sh --jar target/zvec-java-0.9.0.jar
 
 # 也可以从 Maven 目录布局中解析 JAR,例如发布前从 Central Portal 下载的
 # deployment bundle
-scripts/smoke-test.sh --repo /tmp/central-staging --version 0.8.1
-scripts/smoke-test.sh --repo /tmp/central-staging --version 0.8.1 --classifier linux-arm64
+scripts/smoke-test.sh --repo /tmp/central-staging --version 0.9.0
+scripts/smoke-test.sh --repo /tmp/central-staging --version 0.9.0 --classifier linux-arm64
 ```
 
 想证明产出的 `.so` 真的能在老发行版上加载,就要在 glibc 不高于文档所述下限的机器上
