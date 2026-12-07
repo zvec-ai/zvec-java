@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -68,6 +69,58 @@ class SearchIntegrationTest extends TestSupport {
             } finally {
                 Doc.freeDocs(none);
             }
+        }
+    }
+
+    // ------------------------------------------------------ FTS `code` token filter
+
+    /**
+     * The {@code code} token filter, added in zvec v0.9.0, emits the complete
+     * identifier with its connectors stripped plus its camelCase, acronym and
+     * snake_case subwords, so a source identifier becomes searchable by the
+     * parts a plain tokenizer would swallow. It has to run before
+     * {@code lowercase}, because that is where the case boundaries are.
+     */
+    @Test
+    void testFtsCodeTokenFilter(@TempDir Path dir) {
+        CollectionSchema schema = new CollectionSchema("fts_code_filter");
+        try (FieldSchema title = new FieldSchema("title", DataType.STRING, false, 0)) {
+            schema.addField(title);
+        }
+        try (FieldSchema content = new FieldSchema("content", DataType.STRING, false, 0)) {
+            try (IndexParams fts = IndexParams.createFTS(
+                    "standard", new String[]{"code", "lowercase"}, null)) {
+                content.setIndexParams(fts);
+            }
+            schema.addField(content);
+        }
+
+        String path = dir.resolve("coll").toString();
+        try (Collection coll = Zvec.createAndOpen(path, schema, null)) {
+            schema.close();
+
+            List<Doc> docs = new ArrayList<>();
+            docs.add(makeDoc("pk_0", "call getHTTP_response to refresh the cache", "camel"));
+            docs.add(makeDoc("pk_1", "a snake_case helper parses identifiers", "snake"));
+            docs.add(makeDoc("pk_2", "unrelated prose about vector databases", "plain"));
+            Collection.WriteResult wr = coll.insert(docs);
+            Doc.freeDocs(docs);
+            assertEquals(3, wr.successCount, "all docs should insert");
+            coll.flush();
+
+            // "http" is reachable only through the acronym subword of
+            // getHTTP_response, and "gethttpresponse" only as that identifier
+            // whole with its connector stripped and lowercased. "snake" is a
+            // snake_case subword. "databases" pins an ordinary prose token the
+            // filter must leave alone.
+            assertEquals(Collections.singleton("pk_0"), ftsMatchedPks(coll, "http"),
+                    "the code filter must expose the acronym subword");
+            assertEquals(Collections.singleton("pk_0"), ftsMatchedPks(coll, "gethttpresponse"),
+                    "the code filter must keep the complete identifier");
+            assertEquals(Collections.singleton("pk_1"), ftsMatchedPks(coll, "snake"),
+                    "the code filter must expose the snake_case subword");
+            assertEquals(Collections.singleton("pk_2"), ftsMatchedPks(coll, "databases"),
+                    "ordinary tokens must survive the code filter");
         }
     }
 
@@ -260,6 +313,19 @@ class SearchIntegrationTest extends TestSupport {
                 vq.setFts(fts);
             }
             return coll.query(vq);
+        }
+    }
+
+    private Set<String> ftsMatchedPks(Collection coll, String term) {
+        List<Doc> hits = ftsQuery(coll, term);
+        try {
+            Set<String> pks = new HashSet<>();
+            for (Doc d : hits) {
+                pks.add(d.getPK());
+            }
+            return pks;
+        } finally {
+            Doc.freeDocs(hits);
         }
     }
 
