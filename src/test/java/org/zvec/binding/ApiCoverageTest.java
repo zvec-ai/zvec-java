@@ -299,13 +299,17 @@ class ApiCoverageTest extends TestSupport {
 
     @Test
     void testQueryParamDefaultsMatchTheCApi() {
-        // The no-argument constructors hardcode the defaults documented in
-        // c_api.h; reading them back proves they still match the library.
+        // The no-argument constructors hardcode the engine defaults that
+        // c_api.h documents, and reading them back pins those values: when a
+        // zvec release moves a default, this assertion is what turns the drift
+        // into a diff instead of a silent behaviour change. ef was 40 here until
+        // v0.9.0, following a header comment that contradicted the engine's own
+        // kDefaultHnswEfSearch = 300.
         try (HnswQueryParams hnsw = new HnswQueryParams();
              IvfQueryParams ivf = new IvfQueryParams();
              FlatQueryParams flat = new FlatQueryParams();
              VamanaQueryParams vamana = new VamanaQueryParams()) {
-            assertEquals(40, hnsw.getEf());
+            assertEquals(300, hnsw.getEf());
             assertEquals(0.0f, hnsw.getRadius(), 1e-6);
             assertEquals(10, ivf.getNprobe());
             assertEquals(10.0f, ivf.getScaleFactor(), 1e-6);
