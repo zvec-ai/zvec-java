@@ -5,10 +5,75 @@ Notable changes to zvec-java are recorded here. The format follows
 tracks the bundled zvec native version: `0.7.0` ships the libraries built from
 zvec `v0.7.0`. A binding-only fix bumps the third segment.
 
-## [Unreleased]
+## [0.8.1]
 
-Tracks zvec `v0.8.0-beta2` (`8397071`); the artifact version is
-`0.8.1-SNAPSHOT` until the release is cut.
+Cut from the zvec `v0.8.1` C API (`30d662d`) and published to Maven Central as
+`org.zvec:zvec-java:0.8.1`. Artifact version and bundled natives carry the same
+string again: 0.8.0 had to claim `0.8.0` while bundling `v0.8.0-beta2`, because
+upstream had tagged no final v0.8.0 at the time.
+
+### Added
+
+- `Collection.groupByQuery(GroupByVectorQuery)` and `GroupResult`, binding
+  `zvec_collection_group_by_query`, `zvec_group_result_t` and
+  `zvec_group_results_free`: a vector search whose nearest matches come back
+  bucketed by a scalar field — at most `groupCount` groups of at most
+  `topkPerGroup` documents each — instead of one flat list. The C result array
+  owns the grouping values, every group's document array and the documents
+  themselves, and `zvec_group_results_free` is the only function that releases
+  it, so the wrapper moves each document into a Java `Doc` and clears the
+  group's array before handing the shell back to the engine; without that the
+  free would destroy documents the caller still holds.
+  `CollectionQueryCoverageTest` gains six grouped-search tests — bucketing,
+  filter and `includeVector`, no-match, invalid arguments, and
+  `testGroupByQueryResultsOutliveTheCollection` for the ownership hand-over —
+  and `scripts/smoke-test/SmokeTest.java` runs a grouped query as well, which is
+  what exercises the struct-array marshalling through a published JAR on every
+  platform.
+- `QuantizeType.PQ` (8), `PqQuantizerParams` and `IndexParams.createIvfPq` /
+  `setQuantizerPq` / `getQuantizerPq`, binding
+  `zvec_index_params_set_quantizer_pq`, `zvec_index_params_get_quantizer_pq`,
+  `zvec_pq_quantizer_params_t` and `ZVEC_QUANTIZE_TYPE_PQ`: IVF product
+  quantization with PQ4/PQ8, FastScan and OPQ. `setQuantizerPq` also selects
+  `QuantizeType.PQ` — the C setter copies the chunk layout but leaves the
+  quantize type alone, and PQ settings stored on an index that does not quantize
+  with PQ are ignored silently, so a wrapper that did not set the type would
+  look correct and quietly do nothing. Like the C setter it is IVF-only; HNSW
+  can still quantize with PQ through
+  `createHNSWQuantized(.., QuantizeType.PQ)`, but only with the engine defaults.
+  `ZvecConfig` skips the `ZVEC_PQ_QUANTIZER_PARAMS_DEFAULT` macro, whose
+  brace-enclosed initializer list has no Java constant form and otherwise makes
+  the generated JNI glue fail to compile; the `PqQuantizerParams` no-argument
+  constructor carries the same values. `SchemaIndexConfigCoverageTest` gains six
+  parameter round-trip and rejection tests, `ApiCoverageTest` pins the enum
+  code, and both READMEs document the factory.
+- `BasicExample` step 7 runs a grouped search over the example collection and
+  step 12 configures IVF PQ and OPQ, so `mvn package && java -jar
+  target/zvec-java-*-with-dependencies.jar` demonstrates both.
+
+### Changed
+
+- The `zvec` submodule moved from `v0.8.0-beta2` (`8397071`) to `v0.8.1`
+  (`30d662d`), and with it the per-platform index gates the READMEs document and
+  `TestSupport.isDiskAnnSupported()` mirrors. zvec now compiles DiskAnn for
+  64-bit Linux, macOS and Windows on x86_64 *and* arm64 (#874), so Intel macOS
+  and Windows ARM64 — the two shipped platforms that used to link the DiskAnn
+  stub and report `NotSupported` — get the real index, and it compiles RaBitQ for
+  arm64 Linux, macOS, Android and iOS on top of the x86_64 targets it already had
+  (#832). Of the six platforms this project ships natives for, only Windows ARM64
+  still lacks an index type: RaBitQ's arm64 kernels do not cover Windows, so
+  IVF-RaBitQ keeps reporting `NotSupported` there. `release.yml`'s per-leg
+  comments and its release-notes text follow, and the end-to-end DiskANN test now
+  runs on every CI platform instead of being skipped on two.
+- `Zvec.getVersion()` returns `v0.8.1` and `getVersionMajor/Minor/Patch()` return
+  0.8.1. A local build resolves that through `git describe` on the submodule,
+  which is tagged; CI checks the submodule out detached and without tags, so both
+  release workflows keep feeding `-DOVERRIDE_GIT_DESCRIBE` from our own tag.
+- Nothing was removed from the C API between the two commits, so no existing Java
+  surface moved: `src/include/zvec/c_api.h` gains four functions, two types and
+  two macros, and loses none. `NOTICE` needed no regeneration — every line of
+  `zvec/NOTICE` at `30d662d` is already reproduced in ours, which is what
+  `publish-jar.yml` checks.
 
 ## [0.8.0]
 
@@ -249,5 +314,6 @@ First release, cut from the zvec v0.7.0 C API and published to Maven Central as
   hand-written sources, and every job declares an explicit `timeout-minutes`.
 - Third-party actions are pinned by commit SHA.
 
+[0.8.1]: https://github.com/zvec-ai/zvec-java/releases/tag/v0.8.1
 [0.8.0]: https://github.com/zvec-ai/zvec-java/releases/tag/v0.8.0
 [0.7.0]: https://github.com/zvec-ai/zvec-java/releases/tag/v0.7.0

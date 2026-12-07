@@ -79,6 +79,16 @@ class ApiCoverageTest extends TestSupport {
         assertEquals(QuantizeType.RABITQ, QuantizeType.fromCode(4));
     }
 
+    @Test
+    void testPqQuantizeTypeCode() {
+        // Added with zvec v0.8.1's IVF product quantization. The C API reserves
+        // 5-7, so PQ is 8 rather than the next free value.
+        assertEquals(8, QuantizeType.PQ.getCode());
+        assertEquals(QuantizeType.PQ, QuantizeType.fromCode(8));
+        assertEquals(QuantizeType.UNDEFINED, QuantizeType.fromCode(5),
+                "5 is reserved, not a quantize type");
+    }
+
 
     // =========================================================================
     // Index parameters
@@ -365,8 +375,8 @@ class ApiCoverageTest extends TestSupport {
     @Test
     void testDiskAnnEndToEndQuery(@TempDir Path dir) {
         assumeTrue(isDiskAnnSupported(),
-                "zvec enables DiskANN only on Linux x86_64/aarch64, macOS arm64"
-                        + " and Windows x86_64");
+                "zvec compiles DiskANN only for 64-bit Linux, macOS and Windows"
+                        + " on x86_64 or arm64");
         // Build a DiskANN-indexed collection and query it with DiskANN params.
         CollectionSchema schema = new CollectionSchema("diskann_e2e");
         try (FieldSchema vecF = new FieldSchema("vec", DataType.VECTOR_FP32, false, 4);
