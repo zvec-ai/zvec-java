@@ -142,7 +142,13 @@ if [ -z "$JAVACPP" ]; then
 
   if [ -z "$JAVACPP" ]; then
     echo "  downloading javacpp from repo1 ..."
-    curl -fsSL -o "$WORK/javacpp.jar" "$CENTRAL_BASE/$JC_COORD" \
+    # curl defaults to zero retries, and repo1 rate-limits GitHub's shared
+    # runner NAT with HTTP 429 - which cost a whole smoke-test leg on an
+    # otherwise good artifact. --retry treats a timeout and HTTP 408/429/5xx as
+    # transient, backs off exponentially and honours Retry-After; --retry-max-time
+    # bounds that so a genuinely unreachable repo1 still fails the run.
+    curl -fsSL --retry 5 --retry-max-time 240 \
+      -o "$WORK/javacpp.jar" "$CENTRAL_BASE/$JC_COORD" \
       || die "could not fetch javacpp; pass --javacpp PATH"
     JAVACPP="$WORK/javacpp.jar"
   fi
