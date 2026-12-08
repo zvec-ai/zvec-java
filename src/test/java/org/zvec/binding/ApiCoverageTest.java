@@ -79,6 +79,16 @@ class ApiCoverageTest extends TestSupport {
         assertEquals(QuantizeType.RABITQ, QuantizeType.fromCode(4));
     }
 
+    @Test
+    void testPqQuantizeTypeCode() {
+        // Added with zvec v0.8.1's IVF product quantization. The C API reserves
+        // 5-7, so PQ is 8 rather than the next free value.
+        assertEquals(8, QuantizeType.PQ.getCode());
+        assertEquals(QuantizeType.PQ, QuantizeType.fromCode(8));
+        assertEquals(QuantizeType.UNDEFINED, QuantizeType.fromCode(5),
+                "5 is reserved, not a quantize type");
+    }
+
 
     // =========================================================================
     // Index parameters
@@ -289,13 +299,17 @@ class ApiCoverageTest extends TestSupport {
 
     @Test
     void testQueryParamDefaultsMatchTheCApi() {
-        // The no-argument constructors hardcode the defaults documented in
-        // c_api.h; reading them back proves they still match the library.
+        // The no-argument constructors hardcode the engine defaults that
+        // c_api.h documents, and reading them back pins those values: when a
+        // zvec release moves a default, this assertion is what turns the drift
+        // into a diff instead of a silent behaviour change. ef was 40 here until
+        // v0.9.0, following a header comment that contradicted the engine's own
+        // kDefaultHnswEfSearch = 300.
         try (HnswQueryParams hnsw = new HnswQueryParams();
              IvfQueryParams ivf = new IvfQueryParams();
              FlatQueryParams flat = new FlatQueryParams();
              VamanaQueryParams vamana = new VamanaQueryParams()) {
-            assertEquals(40, hnsw.getEf());
+            assertEquals(300, hnsw.getEf());
             assertEquals(0.0f, hnsw.getRadius(), 1e-6);
             assertEquals(10, ivf.getNprobe());
             assertEquals(10.0f, ivf.getScaleFactor(), 1e-6);
@@ -365,8 +379,8 @@ class ApiCoverageTest extends TestSupport {
     @Test
     void testDiskAnnEndToEndQuery(@TempDir Path dir) {
         assumeTrue(isDiskAnnSupported(),
-                "zvec enables DiskANN only on Linux x86_64/aarch64, macOS arm64"
-                        + " and Windows x86_64");
+                "zvec compiles DiskANN only for 64-bit Linux, macOS and Windows"
+                        + " on x86_64 or arm64");
         // Build a DiskANN-indexed collection and query it with DiskANN params.
         CollectionSchema schema = new CollectionSchema("diskann_e2e");
         try (FieldSchema vecF = new FieldSchema("vec", DataType.VECTOR_FP32, false, 4);

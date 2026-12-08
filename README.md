@@ -15,8 +15,9 @@ English | [简体中文](README_CN.md)
 - **Cross-platform, zero-config**: native libraries (`libzvec_c_api` + `libjniZvecNative`) are packed into the JAR under `platform-arch` directories and loaded automatically at runtime with no configuration.
 - **High-level wrappers**: type-safe, resource-safe Java objects layered on top of the generated `ZvecNative`.
 - **AutoCloseable resource management**: every object holding native resources implements `AutoCloseable` for use with try-with-resources.
-- **Rich index support**: HNSW, IVF, Flat, Invert (inverted), Vamana, DiskANN and IVF-RaBitQ (zvec &ge; v0.7.0), plus quantized variants (FP16/INT8/INT4/RaBitQ). Platform availability follows zvec itself: DiskANN requires Linux x86_64/ARM64, macOS ARM64 or Windows x86_64, and IVF-RaBitQ requires Linux x86_64 or Windows x86_64; on the remaining platforms — notably macOS Intel and Windows ARM64 — the native layer reports `NotSupported`.
+- **Rich index support**: HNSW, IVF, Flat, Invert (inverted), Vamana, DiskANN and IVF-RaBitQ (zvec &ge; v0.7.0), plus quantized variants (FP16/INT8/INT4/RaBitQ, and IVF product quantization with PQ4/PQ8/OPQ/FastScan as of zvec &ge; v0.8.1). Platform availability follows zvec itself: as of zvec v0.8.1 DiskANN is compiled for every platform this project ships — Linux x86_64/ARM64, macOS ARM64 and Intel, Windows x86_64 and ARM64 — and IVF-RaBitQ for all of them except Windows ARM64, where the native layer reports `NotSupported`.
 - **Document iteration**: snapshot iterators over collections with output-field selection (`Collection.createIterator`, zvec &ge; v0.7.0).
+- **Grouped vector search**: the nearest matches bucketed by a scalar field instead of one flat list (`Collection.groupByQuery`, zvec &ge; v0.8.1) — a few documents per category rather than a page full of one category.
 - **Jieba FTS out of the box**: the default cppjieba dictionary and HMM model are compiled into the native library (zvec &ge; v0.8.0), so the `jieba` full-text tokenizer needs no setup — nothing to download, extract or point at.
 - **Many data types**: 30+ field types, including sparse/dense vectors of various dimensions.
 - **Java 8+**: compatible with Java 8 and above.
@@ -34,14 +35,14 @@ configuration.
 <dependency>
     <groupId>org.zvec</groupId>
     <artifactId>zvec-java</artifactId>
-    <version>0.8.0</version>
+    <version>0.9.0</version>
 </dependency>
 ```
 
 **Gradle**
 
 ```groovy
-implementation 'org.zvec:zvec-java:0.8.0'
+implementation 'org.zvec:zvec-java:0.9.0'
 ```
 
 `org.bytedeco:javacpp` comes in transitively, so you do not need to declare it.
@@ -53,8 +54,9 @@ The public API lives in the `org.zvec.binding` package: `Zvec`, `Collection`,
 
 ### Picking an artifact
 
-The version tracks the bundled zvec native version: `0.8.0` ships zvec
-v0.8.0-beta2, `0.7.0` ships zvec v0.7.0.
+The version tracks the bundled zvec native version: `0.9.0` ships zvec
+v0.9.0, `0.8.1` ships zvec v0.8.1, `0.8.0` ships zvec v0.8.0-beta2, `0.7.0`
+ships zvec v0.7.0.
 
 | Artifact | Contents | Pick it when |
 |----------|----------|--------------|
@@ -73,13 +75,13 @@ Single-platform classifiers:
 <dependency>
     <groupId>org.zvec</groupId>
     <artifactId>zvec-java</artifactId>
-    <version>0.8.0</version>
+    <version>0.9.0</version>
     <classifier>linux-x86_64</classifier>
 </dependency>
 ```
 
 ```groovy
-implementation 'org.zvec:zvec-java:0.8.0:linux-x86_64'
+implementation 'org.zvec:zvec-java:0.9.0:linux-x86_64'
 ```
 
 Supported platforms: macOS ARM64 and macOS Intel (x86_64), Linux x86_64, Linux
@@ -90,10 +92,10 @@ carry an 11.0 deployment target as of 0.8.0, so macOS 11 (Big Sur) and later are
 covered; **the published 0.7.0 macOS libraries were built without one and
 therefore load only on macOS 15 or newer.**
 
-Two platforms ship a reduced index set, because zvec compiles DiskAnn and
-IVF-RaBitQ only for the architectures listed under [Features](#features): on
-macOS Intel and Windows ARM64 both index types report `NotSupported`. Everything
-else, including the jieba full-text tokenizer, is available on all six.
+One platform ships a reduced index set: zvec v0.9.0 compiles DiskAnn for every
+architecture listed under [Features](#features), but its IVF-RaBitQ arm64 kernels
+do not cover Windows, so Windows ARM64 reports `NotSupported` for IVF-RaBitQ.
+Everything else, including the jieba full-text tokenizer, is available on all six.
 
 On Windows on ARM, an x86_64 JVM running under emulation reports `windows-x86_64`
 to JavaCPP and therefore picks up that classifier, which also works; the
@@ -123,13 +125,20 @@ straight to [Code Examples](#code-examples).
 
 The Zvec core is included as a **git submodule** at `./zvec`:
 
-> **Version requirement**: the submodule is pinned to **zvec v0.8.0-beta2**
-> (`8397071`). Relative to v0.7.0 the C API drops the four jieba
-> dictionary-directory entry points — the default dictionary and HMM model are
-> now compiled into `libzvec_c_api` — and adds `ZVEC_DATA_TYPE_VECTOR_UINT8`
-> plus the Windows overlapped-I/O backend; the bindings follow both. Everything
-> v0.7.0 added (DiskANN / IVF-RaBitQ index and query parameters, the collection
-> document iterator, I/O backend introspection) is still exposed.
+> **Version requirement**: the submodule is pinned to **zvec v0.9.0**
+> (`af85220`). Relative to v0.8.1 the C API surface is unchanged — the same 380
+> functions, 69 macros and 40 types, nothing added, removed or altered in
+> signature — but the release corrected the defaults and constraints those
+> functions document, and the bindings follow: HNSW search `ef` defaults to 300
+> rather than the 40 the old header claimed, a DiskANN `pq_chunk_num` of 0
+> selects the chunk count automatically instead of disabling product
+> quantization, IVF-RaBitQ `total_bits` is 1-9 with 0 selecting the default,
+> PQ rejects a zero `opqIter` / `opqPqIter` whether or not OPQ rotation is on,
+> and the FTS filter chain gained a `code` filter for source identifiers.
+> Nothing was removed, so everything v0.7.0 through v0.8.1 added (DiskANN /
+> IVF-RaBitQ index and query parameters, the collection document iterator, I/O
+> backend introspection, jieba FTS on the embedded dictionary, grouped vector
+> search and IVF product quantization) is still exposed.
 
 ```bash
 git clone https://github.com/zvec-ai/zvec-java.git
@@ -185,29 +194,24 @@ The packaged fat JAR **already embeds the native library for the current platfor
 
 ```bash
 mvn package -DskipTests
-java -jar target/zvec-java-0.8.1-SNAPSHOT-with-dependencies.jar
+java -jar target/zvec-java-0.9.0-with-dependencies.jar
 ```
-
-`0.8.1-SNAPSHOT` is the version `main` builds under between releases. It names
-the JAR this checkout produces — it is not on Maven Central and cannot be
-resolved as a dependency. For that, use the published version in the
-[Installation](#installation) snippets, which never carries `-SNAPSHOT`.
 
 ### Smoke-test a built artifact
 
 `scripts/smoke-test.sh` loads an already-built JAR the way a consumer does and
 exercises it end to end: JavaCPP unpacks this platform's natives out of the JAR,
-then a real collection is created, written to and queried by both vector search
-and jieba full-text search. It needs a JDK and nothing else — no Docker, no
-Maven, no zvec checkout.
+then a real collection is created, written to and queried by vector search,
+jieba full-text search and a grouped vector search. It needs a JDK and nothing
+else — no Docker, no Maven, no zvec checkout.
 
 ```bash
-scripts/smoke-test.sh --jar target/zvec-java-0.8.1-SNAPSHOT.jar
+scripts/smoke-test.sh --jar target/zvec-java-0.9.0.jar
 
 # Or resolve the JAR out of a Maven-layout directory, e.g. a Central Portal
 # deployment bundle downloaded before publishing it
-scripts/smoke-test.sh --repo /tmp/central-staging --version 0.8.0
-scripts/smoke-test.sh --repo /tmp/central-staging --version 0.8.0 --classifier linux-arm64
+scripts/smoke-test.sh --repo /tmp/central-staging --version 0.9.0
+scripts/smoke-test.sh --repo /tmp/central-staging --version 0.9.0 --classifier linux-arm64
 ```
 
 To prove the shipped `.so` files really load on an older distro, run it on a
@@ -234,8 +238,10 @@ zvec-java/
     │   ├── CollectionOptions.java / CollectionSchema.java / CollectionStats.java
     │   ├── FieldSchema.java                         # Field schema definitions
     │   ├── Doc.java                                 # Document CRUD (read/write typed fields)
-    │   ├── IndexParams.java                         # Index params (HNSW/IVF/Flat/Invert/Vamana/DiskANN/IVF-RaBitQ)
+    │   ├── IndexParams.java                         # Index params (HNSW/IVF/IVF-PQ/Flat/Invert/Vamana/DiskANN/IVF-RaBitQ)
+    │   ├── PqQuantizerParams.java                   # v0.8.1 IVF product-quantization configuration
     │   ├── VectorQuery.java / GroupByVectorQuery.java / MultiQuery.java / SubQuery.java
+    │   ├── GroupResult.java                         # v0.8.1 one group of a grouped vector search
     │   ├── FlatQueryParams.java / HnswQueryParams.java / IvfQueryParams.java /
     │   │   IvfRabitqQueryParams.java / DiskAnnQueryParams.java /
     │   │   VamanaQueryParams.java / FtsQueryParams.java  # typed query params, one per index family
@@ -251,6 +257,7 @@ zvec-java/
         ├── DocCoverageTest.java                     # Doc metadata / UTF-8 / exception strong assertions
         ├── SchemaIndexConfigCoverageTest.java       # Schema / IndexParams (out params) / Config / exceptions
         ├── CollectionQueryCoverageTest.java         # DML/DQL strong assertions (query/update/delete/filter)
+        │                                            #   plus grouped search (v0.8.1)
         ├── ApiCoverageTest.java                     # Wider API surface: enum codes, DiskANN / IVF-RaBitQ / FTS params, multi-query, iterator, I/O backend
         └── SearchIntegrationTest.java               # End-to-end search: FTS-only, jieba on the embedded dict, hybrid vector + FTS, multi-query fan-out
 ```
@@ -335,6 +342,43 @@ IndexParams hnswQ  = IndexParams.createHNSWQuantized(MetricType.IP, 32, 200, Qua
 IndexParams ivf    = IndexParams.createIVF(MetricType.COSINE, 256, 100, false);
 IndexParams flat   = IndexParams.createFlat(MetricType.L2);
 IndexParams invert = IndexParams.createInvert(true, false); // inverted, for text/tags
+
+// IVF with product quantization (zvec >= v0.8.1): 8 chunks of 8 bits each.
+// createIvfPq selects QuantizeType.PQ for you, and the engine validates the
+// chunk layout against the field when the schema is built.
+IndexParams ivfPq  = IndexParams.createIvfPq(
+        MetricType.COSINE, 256, 100, false, PqQuantizerParams.pq8(8));
+
+// PQ4 with FastScan, or OPQ (a learned rotation) with its iteration counts:
+IndexParams fast   = IndexParams.createIvfPq(
+        MetricType.L2, 256, 100, false, PqQuantizerParams.pq4(16).withFastScan(true));
+IndexParams opq    = IndexParams.createIvfPq(
+        MetricType.L2, 256, 100, false, PqQuantizerParams.pq8(8).withRotation(10, 5));
+```
+
+### Grouped vector search (zvec &ge; v0.8.1)
+
+```java
+try (GroupByVectorQuery query = new GroupByVectorQuery()) {
+    query.setFieldName("embedding");
+    query.setGroupByFieldName("category");   // any scalar field in the schema
+    query.setQueryVector(new float[128]);
+    query.setGroupCount(3);                  // at most 3 groups ...
+    query.setTopkPerGroup(2);                // ... of at most 2 documents each
+    query.setOutputFields(new String[]{"title"});
+
+    List<GroupResult> groups = coll.groupByQuery(query);
+    for (GroupResult group : groups) {
+        System.out.printf("category=%s (%d docs)%n",
+                group.getGroupByValue(), group.getDocCount());
+        for (Doc d : group.getDocs()) {
+            System.out.printf("  id=%s, score=%.4f%n", d.getPK(), d.getScore());
+        }
+    }
+    // Each group owns its documents: they stay readable after the query and the
+    // collection are closed, and are released as a whole.
+    GroupResult.freeGroupResults(groups);
+}
 ```
 
 ## Dependencies

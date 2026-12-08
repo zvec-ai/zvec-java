@@ -15,8 +15,9 @@
 - **跨平台开箱即用**:原生库(`libzvec_c_api` + `libjniZvecNative`)按 `平台-架构` 目录打进 JAR,运行时零配置自动加载
 - **高层包装类**:在生成的 `ZvecNative` 之上提供类型安全、资源安全的 Java 对象
 - **AutoCloseable 资源管理**:所有持有原生资源的对象均实现 `AutoCloseable`,支持 try-with-resources
-- **丰富的索引支持**:HNSW、IVF、Flat、Invert(倒排)、Vamana、DiskANN、IVF-RaBitQ(zvec ≥ v0.7.0)及量化变体(FP16/INT8/INT4/RaBitQ)。平台可用性与 zvec 本体一致:DiskANN 需要 Linux x86_64/ARM64、macOS ARM64 或 Windows x86_64,IVF-RaBitQ 需要 Linux x86_64 或 Windows x86_64,其余平台(尤其是 macOS Intel 与 Windows ARM64)原生层返回 `NotSupported`
+- **丰富的索引支持**:HNSW、IVF、Flat、Invert(倒排)、Vamana、DiskANN、IVF-RaBitQ(zvec ≥ v0.7.0)及量化变体(FP16/INT8/INT4/RaBitQ,以及 zvec ≥ v0.8.1 起 IVF 上的乘积量化 PQ4/PQ8/OPQ/FastScan)。平台可用性与 zvec 本体一致:自 zvec v0.8.1 起,DiskANN 已覆盖本项目发布的全部平台(Linux x86_64/ARM64、macOS ARM64 与 Intel、Windows x86_64 与 ARM64),IVF-RaBitQ 覆盖除 Windows ARM64 之外的全部平台,后者原生层返回 `NotSupported`
 - **文档迭代器**:支持对集合做快照遍历,可选择输出字段(`Collection.createIterator`,zvec ≥ v0.7.0)
+- **分组向量检索**:最近邻结果按某个标量字段分桶返回,而不是一整个平铺列表(`Collection.groupByQuery`,zvec ≥ v0.8.1)—— 每个类目各取几条,而不是整页都是同一个类目
 - **Jieba 全文索引开箱即用**:cppjieba 默认词表与 HMM 模型已编译进原生库(zvec ≥ v0.8.0),`jieba` 分词器无需任何额外配置 —— 不用下载、不用解压、也不用指定路径
 - **多种数据类型**:支持 30 余种字段类型,包括各维度稀疏/稠密向量
 - **Java 8+**:最低兼容 Java 8
@@ -31,14 +32,14 @@
 <dependency>
     <groupId>org.zvec</groupId>
     <artifactId>zvec-java</artifactId>
-    <version>0.8.0</version>
+    <version>0.9.0</version>
 </dependency>
 ```
 
 **Gradle**
 
 ```groovy
-implementation 'org.zvec:zvec-java:0.8.0'
+implementation 'org.zvec:zvec-java:0.9.0'
 ```
 
 `org.bytedeco:javacpp` 会作为传递依赖自动引入,无需自己声明。运行环境要求 Java 8 及以上。
@@ -47,7 +48,7 @@ implementation 'org.zvec:zvec-java:0.8.0'
 
 ### 选择哪个产物
 
-版本号跟随内置的 zvec 原生库版本:`0.8.0` 对应 zvec v0.8.0-beta2,`0.7.0` 对应 zvec v0.7.0。
+版本号跟随内置的 zvec 原生库版本:`0.9.0` 对应 zvec v0.9.0,`0.8.1` 对应 zvec v0.8.1,`0.8.0` 对应 zvec v0.8.0-beta2,`0.7.0` 对应 zvec v0.7.0。
 
 | 产物 | 内容 | 适用场景 |
 |------|------|----------|
@@ -66,18 +67,18 @@ implementation 'org.zvec:zvec-java:0.8.0'
 <dependency>
     <groupId>org.zvec</groupId>
     <artifactId>zvec-java</artifactId>
-    <version>0.8.0</version>
+    <version>0.9.0</version>
     <classifier>linux-x86_64</classifier>
 </dependency>
 ```
 
 ```groovy
-implementation 'org.zvec:zvec-java:0.8.0:linux-x86_64'
+implementation 'org.zvec:zvec-java:0.9.0:linux-x86_64'
 ```
 
 受支持平台:macOS ARM64、macOS Intel(x86_64)、Linux x86_64、Linux ARM64、Windows x86_64、Windows ARM64。Linux 原生库在 `manylinux_2_28` 镜像中构建,要求 glibc 2.27 及以上,因此 Ubuntu 18.04+、Debian 10+、RHEL/CentOS 8+、Fedora 28+ 均可使用。两个 macOS 原生库从 0.8.0 起都以 11.0 为部署目标,即 macOS 11(Big Sur)及以上均可使用;**已发布的 0.7.0 macOS 原生库构建时没有指定部署目标,因此只能在 macOS 15 及以上加载。**
 
-有两个平台的索引集合是裁剪过的,因为 zvec 只为[特性](#特性)中列出的架构编译 DiskAnn 与 IVF-RaBitQ:在 macOS Intel 和 Windows ARM64 上,这两种索引都返回 `NotSupported`。其余能力(包括 jieba 全文分词)在全部六个平台上都可用。
+只有一个平台的索引集合是裁剪过的:zvec v0.9.0 已为[特性](#特性)中列出的全部架构编译 DiskAnn,但其 IVF-RaBitQ 的 arm64 kernel 不覆盖 Windows,因此 Windows ARM64 上的 IVF-RaBitQ 返回 `NotSupported`。其余能力(包括 jieba 全文分词)在全部六个平台上都可用。
 
 在 Windows on ARM 上,以模拟方式运行的 x86_64 JVM 会向 JavaCPP 报告 `windows-x86_64`,因此会选中那个 classifier,同样可用;`windows-arm64` classifier 面向原生 ARM64 JVM。
 
@@ -100,11 +101,15 @@ implementation 'org.zvec:zvec-java:0.8.0:linux-x86_64'
 
 Zvec 核心以 **git submodule** 形式引入到 `./zvec`:
 
-> **版本要求**:子模块当前指向 **zvec v0.8.0-beta2**(`8397071`)。相对 v0.7.0,C API
-> 删掉了 4 个 jieba 词表目录相关入口 —— 默认词表与 HMM 模型现在直接编译进
-> `libzvec_c_api` —— 并新增了 `ZVEC_DATA_TYPE_VECTOR_UINT8` 与 Windows overlapped I/O
-> 后端,绑定层都已跟进。v0.7.0 引入的能力(DiskANN / IVF-RaBitQ 索引与查询参数、
-> 集合文档迭代器、I/O 后端自省)依然全部暴露。
+> **版本要求**:子模块当前指向 **zvec v0.9.0**(`af85220`)。相对 v0.8.1,C API 表面
+> 没有变化 —— 同样是 380 个函数、69 个宏和 40 个类型,没有新增、删除或签名改动 —— 但本次
+> 发布修正了这些函数所附带的默认值与约束说明,绑定层已跟进:HNSW 检索的 `ef` 默认值为 300,
+> 而不是旧头文件所写的 40;DiskANN 的 `pq_chunk_num` 取 0 时会自动推导 chunk 数量,而不是
+> 关闭乘积量化;IVF-RaBitQ 的 `total_bits` 取值为 1-9,0 表示使用默认值;无论是否开启 OPQ
+> 旋转,PQ 都不再接受为 0 的 `opqIter` / `opqPqIter`;FTS 过滤器链新增了面向源码标识符的
+> `code`。没有任何删除,因此 v0.7.0 至 v0.8.1 引入的能力(DiskANN / IVF-RaBitQ 索引与查询
+> 参数、集合文档迭代器、I/O 后端自省、内嵌词表上的 jieba 全文检索、分组向量检索与 IVF
+> 乘积量化)依然全部暴露。
 
 ```bash
 git clone https://github.com/zvec-ai/zvec-java.git
@@ -159,27 +164,23 @@ mvn test -Dzvec.home=/path/to/zvec
 
 ```bash
 mvn package -DskipTests
-java -jar target/zvec-java-0.8.1-SNAPSHOT-with-dependencies.jar
+java -jar target/zvec-java-0.9.0-with-dependencies.jar
 ```
-
-`0.8.1-SNAPSHOT` 是 `main` 在两次发布之间使用的版本号,指的是本地这份 checkout
-构建出来的 JAR 文件名 —— 它不在 Maven Central 上,也无法作为依赖解析。要引入依赖,
-请用[安装](#安装)小节里的已发布版本,那里的坐标永远不带 `-SNAPSHOT`。
 
 ### 对构建产物做冒烟测试
 
 `scripts/smoke-test.sh` 会按消费者的方式加载一个已构建好的 JAR 并完整跑一遍:
 JavaCPP 从 JAR 中解压出当前平台的原生库,然后真实地创建一个 collection、写入数据,
-并分别用向量检索和 jieba 全文检索查询。它只依赖 JDK —— 不需要 Docker、不需要
+并分别用向量检索、jieba 全文检索和分组向量检索查询。它只依赖 JDK —— 不需要 Docker、不需要
 Maven、也不需要 zvec 源码。
 
 ```bash
-scripts/smoke-test.sh --jar target/zvec-java-0.8.1-SNAPSHOT.jar
+scripts/smoke-test.sh --jar target/zvec-java-0.9.0.jar
 
 # 也可以从 Maven 目录布局中解析 JAR,例如发布前从 Central Portal 下载的
 # deployment bundle
-scripts/smoke-test.sh --repo /tmp/central-staging --version 0.8.0
-scripts/smoke-test.sh --repo /tmp/central-staging --version 0.8.0 --classifier linux-arm64
+scripts/smoke-test.sh --repo /tmp/central-staging --version 0.9.0
+scripts/smoke-test.sh --repo /tmp/central-staging --version 0.9.0 --classifier linux-arm64
 ```
 
 想证明产出的 `.so` 真的能在老发行版上加载,就要在 glibc 不高于文档所述下限的机器上
@@ -204,8 +205,10 @@ zvec-java/
     │   ├── CollectionOptions.java / CollectionSchema.java / CollectionStats.java
     │   ├── FieldSchema.java                         # 字段 Schema 定义
     │   ├── Doc.java                                 # 文档 CRUD(读写各类型字段)
-    │   ├── IndexParams.java                         # 索引参数(HNSW/IVF/Flat/Invert/Vamana/DiskANN/IVF-RaBitQ)
+    │   ├── IndexParams.java                         # 索引参数(HNSW/IVF/IVF-PQ/Flat/Invert/Vamana/DiskANN/IVF-RaBitQ)
+    │   ├── PqQuantizerParams.java                   # v0.8.1 IVF 乘积量化配置
     │   ├── VectorQuery.java / GroupByVectorQuery.java / MultiQuery.java / SubQuery.java
+    │   ├── GroupResult.java                         # v0.8.1 分组向量检索中的一个分组
     │   ├── FlatQueryParams.java / HnswQueryParams.java / IvfQueryParams.java /
     │   │   IvfRabitqQueryParams.java / DiskAnnQueryParams.java /
     │   │   VamanaQueryParams.java / FtsQueryParams.java  # 类型化查询参数,每种索引族一个
@@ -221,6 +224,7 @@ zvec-java/
         ├── DocCoverageTest.java                     # Doc 元数据/UTF-8/异常 强断言
         ├── SchemaIndexConfigCoverageTest.java       # Schema/IndexParams(out 参数)/Config/异常
         ├── CollectionQueryCoverageTest.java         # DML/DQL 强断言(query/update/delete/filter)
+        │                                            #   以及 v0.8.1 分组检索
         ├── ApiCoverageTest.java                     # 更广的 API 面:枚举码、DiskANN/IVF-RaBitQ/FTS 参数、multi-query、迭代器、I/O 后端
         └── SearchIntegrationTest.java               # 端到端检索:纯 FTS、内嵌词表上的 jieba、向量 + FTS 混合、multi-query 多路子查询
 ```
@@ -305,6 +309,41 @@ IndexParams hnswQ  = IndexParams.createHNSWQuantized(MetricType.IP, 32, 200, Qua
 IndexParams ivf    = IndexParams.createIVF(MetricType.COSINE, 256, 100, false);
 IndexParams flat   = IndexParams.createFlat(MetricType.L2);
 IndexParams invert = IndexParams.createInvert(true, false); // 倒排,用于文本/标签
+
+// IVF 乘积量化(zvec ≥ v0.8.1):8 个 chunk,每个 8 bit。createIvfPq 会替你选好
+// QuantizeType.PQ;chunk 布局由引擎在建 schema 时按字段(维度/类型/度量)校验。
+IndexParams ivfPq  = IndexParams.createIvfPq(
+        MetricType.COSINE, 256, 100, false, PqQuantizerParams.pq8(8));
+
+// PQ4 + FastScan,或 OPQ(学习旋转矩阵)并给出迭代次数:
+IndexParams fast   = IndexParams.createIvfPq(
+        MetricType.L2, 256, 100, false, PqQuantizerParams.pq4(16).withFastScan(true));
+IndexParams opq    = IndexParams.createIvfPq(
+        MetricType.L2, 256, 100, false, PqQuantizerParams.pq8(8).withRotation(10, 5));
+```
+
+### 分组向量检索(zvec ≥ v0.8.1)
+
+```java
+try (GroupByVectorQuery query = new GroupByVectorQuery()) {
+    query.setFieldName("embedding");
+    query.setGroupByFieldName("category");   // schema 里任意标量字段
+    query.setQueryVector(new float[128]);
+    query.setGroupCount(3);                  // 最多 3 个分组 ...
+    query.setTopkPerGroup(2);                // ... 每组最多 2 条文档
+    query.setOutputFields(new String[]{"title"});
+
+    List<GroupResult> groups = coll.groupByQuery(query);
+    for (GroupResult group : groups) {
+        System.out.printf("category=%s (%d docs)%n",
+                group.getGroupByValue(), group.getDocCount());
+        for (Doc d : group.getDocs()) {
+            System.out.printf("  id=%s, score=%.4f%n", d.getPK(), d.getScore());
+        }
+    }
+    // 每个分组拥有自己的文档:查询与集合关闭后仍可读,释放时整组一起释放。
+    GroupResult.freeGroupResults(groups);
+}
 ```
 
 ## 依赖

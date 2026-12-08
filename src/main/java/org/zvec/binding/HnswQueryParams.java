@@ -17,15 +17,18 @@ public class HnswQueryParams implements AutoCloseable {
 
     private zvec_hnsw_query_params_t handle;
 
-    /** Create HNSW query parameters with the C API defaults (ef=40). */
+    /** Create HNSW query parameters with the C API defaults (ef=300). */
     public HnswQueryParams() {
-        this(40, 0.0f, false, false);
+        this(300, 0.0f, false, false);
     }
 
     /**
      * Create HNSW query parameters.
      *
-     * @param ef              exploration factor during search
+     * @param ef              exploration factor during search; the engine
+     *                        default is 300 and the accepted range is 1-2048.
+     *                        A search rejects {@code ef <= 0} outright, so 0 is
+     *                        not a way to ask for the default
      * @param radius          search radius (0 disables radius filtering)
      * @param isLinear        whether to use linear search
      * @param isUsingRefiner  whether to use the refiner
