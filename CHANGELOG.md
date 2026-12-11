@@ -5,6 +5,11 @@ Notable changes to zvec-java are recorded here. The format follows
 tracks the bundled zvec native version: `0.7.0` ships the libraries built from
 zvec `v0.7.0`. A binding-only fix bumps the third segment.
 
+## [Unreleased]
+
+Tracks zvec `v0.9.0` (`af85220`); the artifact version is
+`0.9.1-SNAPSHOT` until the release is cut.
+
 ## [0.9.0]
 
 Cut from the zvec `v0.9.0` C API (`af85220`) and published to Maven Central as
